@@ -6,13 +6,14 @@ import threading
 import os
 import pickle
 import datetime
+import shutil
 
 # ──────────────────────────────────────────────
 # CONFIGURACIÓN DE ESCLAVOS
 # ──────────────────────────────────────────────
 NODOS = [
-    ('esclavo1', 6000, 'grayscale'),
-    ('esclavo2', 6001, 'blur'),
+    ('10.211.108.204', 6000, 'grayscale'),
+    ("10.211.108.96", 6001, 'blur'),
     ('esclavo3', 6002, 'edges')
 ]
 
@@ -43,6 +44,20 @@ def registrar_rechazo(nombre, motivo, extra=""):
         log.write(f"[{fecha}] ARCHIVO: {nombre} | MOTIVO: {motivo} {extra}\n")
 
 
+def mover_archivo(origen, destino):
+    """
+    Mueve un archivo entre volúmenes diferentes (Docker fix).
+    Copia el archivo y luego elimina el original para evitar el error:
+    'OSError: Invalid cross-device link'
+    """
+    try:
+        os.makedirs(os.path.dirname(destino), exist_ok=True)
+        shutil.copy2(origen, destino)
+        os.remove(origen)
+    except Exception as e:
+        print(f"⚠️ Error moviendo archivo: {e}")
+
+
 # ──────────────────────────────────────────────
 # VALIDACIÓN DE IMAGEN
 # ──────────────────────────────────────────────
@@ -53,7 +68,7 @@ def validar_archivo(nombre, ruta_absoluta):
     if not nombre.lower().endswith(EXTENSIONES_VALIDAS):
         registrar_rechazo(nombre, "Extensión no permitida")
         print(f"⚠️ Formato no válido → movido a rechazados: {nombre}")
-        os.rename(ruta_absoluta, destino)
+        mover_archivo(ruta_absoluta, destino)
         return False
 
     # tamaño máximo
@@ -61,7 +76,7 @@ def validar_archivo(nombre, ruta_absoluta):
     if size_mb > MAX_TAMANIO_MB:
         registrar_rechazo(nombre, "Tamaño excede el límite", f"({size_mb:.2f} MB)")
         print(f"⚠️ Muy pesada ({size_mb:.2f} MB) → movida a rechazados: {nombre}")
-        os.rename(ruta_absoluta, destino)
+        mover_archivo(ruta_absoluta, destino)
         return False
 
     # integridad
@@ -69,7 +84,7 @@ def validar_archivo(nombre, ruta_absoluta):
     if img is None:
         registrar_rechazo(nombre, "Archivo corrupto o ilegible")
         print(f"⚠️ Imagen corrupta → movida a rechazados: {nombre}")
-        os.rename(ruta_absoluta, destino)
+        mover_archivo(ruta_absoluta, destino)
         return False
 
     # resolución
@@ -77,7 +92,7 @@ def validar_archivo(nombre, ruta_absoluta):
     if h > MAX_RESOLUCION or w > MAX_RESOLUCION:
         registrar_rechazo(nombre, "Resolución demasiado grande", f"({w}x{h})")
         print(f"⚠️ Resolución muy grande ({w}x{h}) → movida a rechazados: {nombre}")
-        os.rename(ruta_absoluta, destino)
+        mover_archivo(ruta_absoluta, destino)
         return False
 
     return True
@@ -152,7 +167,6 @@ def procesar_todas():
         print("❌ Ninguna imagen válida después de validaciones.")
         return
 
-    rechazadas = 0
     procesadas = 0
 
     for archivo in archivos_validos:
@@ -163,6 +177,10 @@ def procesar_todas():
         print("======================================")
 
         img = cv2.imread(ruta)
+        if img is None:
+            print(f"❌ No se pudo leer la imagen {archivo}, se omite.")
+            continue
+
         partes = np.array_split(img, len(NODOS), axis=0)
 
         resultados = [None] * len(NODOS)

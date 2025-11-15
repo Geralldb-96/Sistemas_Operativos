@@ -1,14 +1,37 @@
+services:
+
   maestro:
-    build: ./maestro
+    build:
+      context: ./maestro
+      dockerfile: Dockerfile
     container_name: maestro
-    depends_on:
-      - esclavo1
-      - esclavo2
-      - esclavo3
-    networks:
-      - red_distribuida
-    stdin_open: true
-    tty: true
     volumes:
       - ./maestro/input:/app/input
       - ./maestro/output:/app/output
+      - ./maestro/rechazados:/app/rechazados
+    networks:
+      - red_distribuida
+    depends_on:
+      - esclavo2
+      - esclavo3
+
+  esclavo2:
+    build:
+      context: ./esclavo
+      dockerfile: Dockerfile
+    container_name: esclavo2
+    command: python esclavo2.py
+    networks:
+      - red_distribuida
+
+  esclavo3:
+    build:
+      context: ./esclavo
+      dockerfile: Dockerfile
+    container_name: esclavo3
+    command: python esclavo3.py
+    networks:
+      - red_distribuida
+
+networks:
+  red_distribuida:
