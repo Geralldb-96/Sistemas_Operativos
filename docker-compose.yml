@@ -1,0 +1,14 @@
+  maestro:
+    build: ./maestro
+    container_name: maestro
+    depends_on:
+      - esclavo1
+      - esclavo2
+      - esclavo3
+    networks:
+      - red_distribuida
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./maestro/input:/app/input
+      - ./maestro/output:/app/output
